@@ -15,6 +15,7 @@ import {
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
 import { Badge } from '@/components/ui/badge'
+import { LoreBranchLabel } from '@/components/lore/LoreBranchLabel'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
@@ -388,9 +389,13 @@ export const CARD_IDENTITY_PARTS = {
       </span>
     ) : null
   ),
-  FolderPath: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardFolderPath path={worktree.path} />
-  )),
+  FolderPath: part([], (_props, _children, { worktree }) =>
+    worktree.loreBranch ? (
+      <LoreBranchLabel branch={worktree.loreBranch} />
+    ) : (
+      <WorktreeCardFolderPath path={worktree.path} />
+    )
+  ),
   DetachedHead: part(['hasHoverDetails'], (props, _children, card) =>
     card.detachedHeadDisplay ? (
       <WorktreeCardDetachedHeadBadge

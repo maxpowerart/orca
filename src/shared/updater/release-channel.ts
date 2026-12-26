@@ -1,3 +1,4 @@
+import { LORE_RELEASE_REPO } from '../lore/lore-build'
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
@@ -22,10 +23,10 @@ const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
 export type DedicatedRepoChannel = (typeof DEDICATED_REPO_CHANNELS)[number]
 
 const CHANNEL_RELEASE_REPOS: Record<ReleaseChannel, string> = {
-  stable: MAIN_RELEASE_REPO,
-  rc: MAIN_RELEASE_REPO,
-  hourly: HOURLY_RELEASE_REPO,
-  adhoc: ADHOC_RELEASE_REPO
+  stable: LORE_RELEASE_REPO,
+  rc: LORE_RELEASE_REPO,
+  hourly: LORE_RELEASE_REPO,
+  adhoc: LORE_RELEASE_REPO
 }
 
 export function isReleaseChannel(value: unknown): value is ReleaseChannel {
@@ -40,8 +41,8 @@ export function hasDedicatedReleaseRepo(channel: ReleaseChannel): channel is Ded
 
 /** Repository separation does not imply platform availability; dev workflows publish macOS, Windows x64, and Linux. */
 const DEV_CHANNEL_PLATFORMS: Readonly<Record<DedicatedRepoChannel, readonly NodeJS.Platform[]>> = {
-  hourly: ['darwin', 'win32', 'linux'],
-  adhoc: ['darwin', 'win32', 'linux']
+  hourly: [],
+  adhoc: []
 }
 
 /** Shared availability copy must stay aligned with the platform table. */

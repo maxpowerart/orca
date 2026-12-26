@@ -51,7 +51,7 @@ export function useWorktreeCardReviewDetails({
     isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
       ? worktree.path
       : undefined
-  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
+  const identityDisplay = worktree.loreBranch ?? branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)

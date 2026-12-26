@@ -1,3 +1,4 @@
+import type { LoreApi } from '../shared/lore/lore-types'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -115,6 +116,8 @@ export type PreloadApi = {
   projectGroups: ProjectGroupsApi
   folderWorkspaces: FolderWorkspacesApi
   sparsePresets: SparsePresetsApi
+  /** Absent in the web client. */
+  lore?: LoreApi
   worktrees: WorktreeApi
   workspaceCleanup: WorkspaceCleanupApi
   workspaceSpace: WorkspaceSpaceApi

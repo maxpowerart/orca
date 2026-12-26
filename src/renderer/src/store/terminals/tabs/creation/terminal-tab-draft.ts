@@ -28,6 +28,7 @@ import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/ta
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppState } from '../../../types'
+import { loreCopyFolder } from '@/lib/lore/lore-copy-folder'
 
 export type CreateTabOptions = Parameters<TerminalSlice['createTab']>[3]
 
@@ -69,7 +70,7 @@ export function buildTerminalTabDraft(
   const nextOrdinal = getNextTerminalOrdinal(existing)
   const defaultTitle = `Terminal ${nextOrdinal}`
   const quickCommandLabel = options?.quickCommandLabel?.trim()
-  const startupCwd = options?.startupCwd
+  const startupCwd = options?.startupCwd ?? loreCopyFolder(s, worktreeId)
   const facts = options?.executionFacts
   const { folder, createdShellOverride } = resolveTerminalCreatedShell(
     s,

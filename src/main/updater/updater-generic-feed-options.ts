@@ -1,3 +1,4 @@
+import { assertLoreUpdateFeed } from '../../shared/lore/lore-build'
 import {
   hasDedicatedReleaseRepo,
   LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL,
@@ -44,7 +45,7 @@ export function getGenericUpdateFeedOptions(
   }
   return {
     provider: 'generic',
-    url,
+    url: assertLoreUpdateFeed(url),
     // GitHub's release CDN rejects multipart ranges with 501, forcing a full download instead of a differential one.
     useMultipleRangeRequest: false,
     ...(channel ? { channel } : {})

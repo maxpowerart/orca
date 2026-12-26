@@ -29,6 +29,7 @@ import {
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { maybePrepareLoreRemoval } from '../../../lore/lore-workspaces'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -59,6 +60,9 @@ export async function removeFolderWorkspace(
       force: args.force
     })
   }
+  const loreRemoval = await maybePrepareLoreRemoval(existingMeta, {
+    confirmed: args.force === true && args.allowUnverifiedPtyStop === true
+  })
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     store,
@@ -118,6 +122,7 @@ export async function removeFolderWorkspace(
         }
       })
     }
+    await loreRemoval?.delete(runtime)
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
       removeWorktreeMetadataAndTransientState(
         { store, runtime, entryPoint: 'folder-removal' },

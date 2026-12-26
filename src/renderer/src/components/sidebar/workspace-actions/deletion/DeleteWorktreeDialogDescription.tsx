@@ -1,6 +1,7 @@
 import { Trans } from 'react-i18next'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { loreDeleteDescription } from '@/components/lore/LoreDeleteReview'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   parseExecutionHostId,
@@ -65,7 +66,10 @@ export function DeleteWorktreeDialogHeading({
       {mainWorktreeBlocker ? (
         <p className="text-[13px] text-muted-foreground">{mainWorktreeBlocker}</p>
       ) : (
-        <DeleteWorktreeDialogDescription {...description} />
+        <DeleteWorktreeDialogDescription
+          {...description}
+          {...(worktree?.loreBranch ? { description: loreDeleteDescription(t) } : {})}
+        />
       )}
     </DialogHeader>
   )

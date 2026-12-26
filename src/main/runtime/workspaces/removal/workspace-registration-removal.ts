@@ -23,6 +23,7 @@ import {
   gateFolderWorkspaceRemovalOnArchiveHook,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
+import { maybePrepareLoreRemoval } from '../../../lore/lore-workspaces'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -161,6 +162,7 @@ export async function removeOrphanOrFolderWorktree({
       force
     })
   }
+  const loreRemoval = await maybePrepareLoreRemoval(existingMeta, { confirmed: force })
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     store,
@@ -219,6 +221,7 @@ export async function removeOrphanOrFolderWorktree({
         }
       })
     }
+    await loreRemoval?.delete(runtime)
     await runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
     removeFolderWorkspaceRunnerFiles(repo, removalTarget.id)
     runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)

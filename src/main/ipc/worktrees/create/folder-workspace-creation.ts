@@ -14,6 +14,7 @@ import {
   prepareFolderWorktreeSetup
 } from '../../../runtime/workspaces/creation/runtime-folder-worktree-setup'
 import { maybeMaterializePlainFolderTaskFolder } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
+import { maybeCreateLoreCopy } from '../../../lore/lore-workspaces'
 import { cleanupCompanionMembersForWorktree } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
@@ -32,6 +33,7 @@ export async function createFolderWorkspace(
     args.cliProvenance?.kind === 'created-by-cli',
     args.nameWasGenerated === true
   )
+  const loreCopy = await maybeCreateLoreCopy(repo, args)
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store,
     repo,
@@ -56,6 +58,7 @@ export async function createFolderWorkspace(
             taskFolderMembers: materializedTaskFolder.members
           }
         : {}),
+      ...loreCopy,
       displayName:
         displayNameRequest.value ||
         args.name ||

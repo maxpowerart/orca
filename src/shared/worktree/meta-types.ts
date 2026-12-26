@@ -41,6 +41,8 @@ export type WorktreeMeta = {
   taskFolderMemberId?: string
   /** Multi-repo TaskFolder root directory (parent of sibling member checkouts) used as terminal/agent CWD. */
   taskFolderRoot?: string
+  /** Lore branch of the copy at taskFolderRoot; set only for copies of Lore projects. */
+  loreBranch?: string
   /** Materialized member checkouts inside taskFolderRoot. */
   taskFolderMembers?: TaskFolderMemberCheckout[]
   /** See Worktree.ephemeralVmCheckoutMode. */

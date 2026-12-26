@@ -1,4 +1,5 @@
 import {
+  LORE_CHANNELS,
   WORKTREE_CREATE_CHANNELS,
   WORKTREE_PREFETCH_CHANNELS,
   WORKTREE_REVIEW_BASE_CHANNELS,
@@ -41,6 +42,10 @@ export function registerWorktreeIpc(
     const { registerWorktreePrefetchHandler } =
       await import('./worktrees/create/register-worktree-prefetch-handler')
     registerWorktreePrefetchHandler(context, ipc)
+  })
+  registerLazyIpcHandleGroup(LORE_CHANNELS, async (ipc) => {
+    const { registerLoreHandlers } = await import('../lore/register-lore-handlers')
+    registerLoreHandlers(context, ipc)
   })
   registerLazyIpcHandleGroup(WORKTREE_CREATE_CHANNELS, async (ipc) => {
     const { registerWorktreeCreateHandlers } =

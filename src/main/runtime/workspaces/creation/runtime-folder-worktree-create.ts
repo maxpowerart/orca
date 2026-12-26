@@ -33,6 +33,7 @@ import {
 } from './runtime-folder-worktree-setup'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { maybeCreateLoreCopy } from '../../../lore/lore-workspaces'
 import {
   maybeMaterializePlainFolderTaskFolder,
   persistWithTaskFolderRollback,
@@ -94,6 +95,7 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
+  const loreCopy = await maybeCreateLoreCopy(repo, request)
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
@@ -113,6 +115,7 @@ export async function createRuntimeFolderWorktree(args: {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
+      ...loreCopy,
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
         ? { displayNameIsPinned: true }
         : {}),

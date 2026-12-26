@@ -41,7 +41,16 @@ export const WORKTREE_METADATA_CHANNELS = [
   'worktrees:getBranchRenameFailureOutput'
 ] as const
 
+export const LORE_CHANNELS = [
+  'lore:projectInfo',
+  'lore:branches',
+  'lore:cancelCreate',
+  'lore:checkRemoval',
+  'lore:takeInterrupted'
+] as const
+
 export const WORKTREE_HANDLER_CHANNELS = [
+  ...LORE_CHANNELS,
   'worktrees:listRetiredNames',
   'worktrees:listDetected',
   ...WORKTREE_HOST_CATALOG_CHANNELS,

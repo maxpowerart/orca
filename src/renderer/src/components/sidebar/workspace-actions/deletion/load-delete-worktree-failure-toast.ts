@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
+import { showLoreRemovalRefusal } from '@/components/lore/lore-removal-refusal-toast'
 import type { DeleteWorktreeFailureToastOptions } from './delete-worktree-failure-toast'
 import {
   DELETE_WORKTREE_FAILURE_TOAST_MS,
@@ -61,6 +62,9 @@ function showPlainDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToast
 export async function showLazyDeleteWorktreeFailureToast(
   options: DeleteWorktreeFailureToastOptions
 ): Promise<void> {
+  if (showLoreRemovalRefusal(options)) {
+    return
+  }
   await loadChunkWithRetry(() => import('./delete-worktree-failure-toast'), {
     reloadKey: 'delete-worktree-failure-toast',
     canRecover: () => false

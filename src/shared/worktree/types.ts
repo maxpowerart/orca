@@ -175,6 +175,8 @@ export type Worktree = {
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
   taskFolderId?: string
   taskFolderRoot?: string
+  /** Lore branch of the copy at taskFolderRoot. */
+  loreBranch?: string
   taskFolderMembers?: TaskFolderMemberCheckout[]
   /** This window has not listed the row yet: fit to show, not to judge a branch switch or start work from. */
   unverified?: true

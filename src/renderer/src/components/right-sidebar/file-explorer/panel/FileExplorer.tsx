@@ -144,7 +144,9 @@ function FileExplorerFiles(): React.JSX.Element {
     searchActive,
     isLocalHost
   })
-  const repoName = activeRepo?.displayName ?? (worktreePath ? basename(worktreePath) : '')
+  const repoName =
+    (activeWorktree?.loreBranch ? activeWorktree.displayName : activeRepo?.displayName) ??
+    (worktreePath ? basename(worktreePath) : '')
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])

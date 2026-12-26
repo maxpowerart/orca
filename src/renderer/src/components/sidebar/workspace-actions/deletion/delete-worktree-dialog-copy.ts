@@ -212,7 +212,7 @@ export function getTaskDeletionReview(
   t: Translate
 ): { taskWarning: string | null; taskBlocked: boolean } {
   const taskStatuses = deleteTargets
-    .filter((target) => target.taskFolderRoot)
+    .filter((target) => target.taskFolderRoot && !target.loreBranch)
     .map((target) => gitStatusByWorktreeIdentity.get(getWorktreeHostIdentity(target)))
   const taskWarning = taskStatuses.some((entries) => entries?.length)
     ? t(

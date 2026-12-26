@@ -115,6 +115,7 @@ export function createRemovePendingWorktreeCreation(
     if (removedEntry) {
       // A VM build checking or paused on failed checks stops at once; its create then cleans up the VM.
       cancelVmEnvironmentCheck(creationId)
+      void window.api?.lore?.cancelCreate({ creationId })
       endWindowCreation(creationId)
       const scope = pendingCreationChatDraftScopeKey(creationId)
       releaseNativeChatStagedFiles(scope)

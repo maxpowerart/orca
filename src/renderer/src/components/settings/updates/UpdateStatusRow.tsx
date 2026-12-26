@@ -1,3 +1,4 @@
+import { LORE_BUILD_LABEL } from '../../../../../shared/lore/lore-build'
 import type React from 'react'
 import { useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
@@ -162,6 +163,9 @@ export function UpdateStatusRow({
         >
           <span className="shrink-0">
             {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
+          </span>
+          <span className="shrink-0 font-normal text-muted-foreground">
+            &nbsp;· {LORE_BUILD_LABEL}
           </span>
           {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
         </div>
