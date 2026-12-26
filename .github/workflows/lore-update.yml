@@ -154,11 +154,27 @@ jobs:
           echo "STEP=Type check" >>"$GITHUB_ENV"
           node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
 
+      - name: A ReFS drive for the tests
+        # Lore copies share their data blocks, which NTFS cannot do.
+        shell: powershell
+        run: |
+          "STEP=ReFS drive" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $image = "$env:RUNNER_TEMP\lore-tests.vhdx"
+          "create vdisk file=$image maximum=20480 type=expandable", "select vdisk file=$image", "attach vdisk" |
+            Set-Content "$env:RUNNER_TEMP\disk.txt" -Encoding ascii
+          diskpart /s "$env:RUNNER_TEMP\disk.txt"
+          if ($LASTEXITCODE) { exit 1 }
+          $disk = Get-Disk | Where-Object Location -eq $image
+          $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
+            New-Partition -DriveLetter R -UseMaximumSize |
+            Format-Volume -FileSystem ReFS -Confirm:$false
+          New-Item -ItemType Directory R:\lore-tests | Out-Null
+
       - name: Lore for the tests
         run: |
           set -euo pipefail
           echo "STEP=Get Lore" >>"$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/lore" "$RUNNER_TEMP/lore-tests"
+          mkdir -p "$RUNNER_TEMP/lore"
           base=https://github.com/EpicGames/lore/releases/download/v0.16.0
           for name in lore loreserver; do
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" "$base/$name-v0.16.0-x86_64-pc-windows-msvc.zip"
@@ -166,7 +182,7 @@ jobs:
           done
           echo "LORE_EXE=$(cygpath -w "$(find "$RUNNER_TEMP/lore/lore" -name lore.exe | head -1)")" >>"$GITHUB_ENV"
           echo "LORESERVER_EXE=$(cygpath -w "$(find "$RUNNER_TEMP/lore/loreserver" -name loreserver.exe | head -1)")" >>"$GITHUB_ENV"
-          echo "LORE_TEST_DIR=$(cygpath -w "$RUNNER_TEMP/lore-tests")" >>"$GITHUB_ENV"
+          echo 'LORE_TEST_DIR=R:\lore-tests' >>"$GITHUB_ENV"
 
       - name: Our tests
         run: |
@@ -188,7 +204,7 @@ jobs:
           echo "STEP=The feature in the running app" >>"$GITHUB_ENV"
           VITE_EXPOSE_STORE=true node node_modules/electron-vite/bin/electron-vite.js build --mode e2e
           pnpm run build:cli
-          SKIP_BUILD=1 node_modules/.bin/playwright test lore/lore-workspaces \
+          SKIP_BUILD=1 node_modules/.bin/playwright test lore/ \
             --config tests/playwright.config.ts --project=electron-headless --workers=1 --retries=1
 
       - name: Build
