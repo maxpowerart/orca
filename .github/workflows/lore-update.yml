@@ -251,7 +251,7 @@ jobs:
           echo "STEP=Install and start it once" >>"$GITHUB_ENV"
           target="$(cygpath -w "$RUNNER_TEMP/installed")"
           powershell -NoProfile -Command "Start-Process -Wait -FilePath dist/orca-windows-setup.exe -ArgumentList '/S','/D=$target'"
-          pwsh -NoProfile -Command "Get-Process Orca -ErrorAction SilentlyContinue | Stop-Process -Force"
+          pwsh -NoProfile -Command "Get-Process Orca -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0"
           node ci/scripts/smoke-installed-app.mjs "$target\\Orca.exe" "$VERSION"
 
       - name: Source snapshot
