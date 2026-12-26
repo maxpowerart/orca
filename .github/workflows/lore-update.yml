@@ -1,0 +1,336 @@
+name: Lore update
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Upstream release to build (empty = newest stable)
+        type: string
+        default: ''
+      rebuild:
+        description: Build even if this release is already published here
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lore-update
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: stablyai/orca
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+    steps:
+      - name: Keep the schedule alive
+        # GitHub switches schedules off after 60 days without activity; enabling restarts the clock.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/lore-update.yml/enable"
+
+      - name: Find the release to build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.tag }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          set -euo pipefail
+          tag="$WANTED"
+          if [[ -z "$tag" ]]; then
+            tag="$(gh api "repos/$UPSTREAM/releases?per_page=100" \
+              --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$tag' is not a stable release tag"; exit 1
+          fi
+          if [[ "$REBUILD" != true ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already published here"; exit 0
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "Building $tag" >>"$GITHUB_STEP_SUMMARY"
+
+  # Runs upstream code with a read-only token; publishing happens in a job that runs none of it.
+  build:
+    needs: find
+    if: needs.find.outputs.tag != ''
+    runs-on: windows-2022
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      conflicts: ${{ steps.apply.outputs.conflicts }}
+      step: ${{ steps.failed.outputs.step }}
+    env:
+      TAG: ${{ needs.find.outputs.tag }}
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=6144
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Our build scripts
+        uses: actions/checkout@v6
+        with:
+          path: ci
+          persist-credentials: false
+
+      - name: Our commits
+        uses: actions/checkout@v6
+        with:
+          ref: lore
+          path: orca
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Put our commits on the upstream release
+        id: apply
+        working-directory: orca
+        run: |
+          set -euo pipefail
+          echo "STEP=Put our commits on $TAG" >>"$GITHUB_ENV"
+          git config user.name 'lore-build'
+          git config user.email 'lore-build@users.noreply.github.com'
+          git fetch -q --filter=blob:none "https://github.com/$UPSTREAM" 'refs/tags/v*:refs/upstream/v*'
+          base="$(git for-each-ref --merged HEAD --format='%(refname:lstrip=2)' refs/upstream \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          echo "Our commits start from upstream $base"
+          ours="$(git rev-list --reverse "refs/upstream/$base..HEAD")"
+          git checkout -q -B build "refs/upstream/$TAG"
+          for commit in $ours; do
+            if ! git cherry-pick "$commit"; then
+              {
+                echo 'conflicts<<END_OF_LIST'
+                git diff --name-only --diff-filter=U
+                echo 'END_OF_LIST'
+              } >>"$GITHUB_OUTPUT"
+              exit 1
+            fi
+          done
+          version="$(node -p "require('./package.json').version")"
+          if [[ "v$version" != "$TAG" ]]; then
+            echo "::error::package.json says $version, the release is $TAG"; exit 1
+          fi
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+
+      - name: Move to the workspace root
+        # Upstream's own actions address files from the root of the workspace.
+        run: |
+          shopt -s dotglob
+          mv orca/* .
+          rmdir orca
+          echo "STEP=Install" >>"$GITHUB_ENV"
+
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - uses: actions/setup-node@v6
+        id: node
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile || pnpm install --frozen-lockfile
+          (cd mobile && pnpm install --frozen-lockfile)
+
+      - name: Type check
+        run: |
+          echo "STEP=Type check" >>"$GITHUB_ENV"
+          node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
+
+      - name: Lore for the tests
+        run: |
+          set -euo pipefail
+          echo "STEP=Get Lore" >>"$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/lore" "$RUNNER_TEMP/lore-tests"
+          base=https://github.com/EpicGames/lore/releases/download/v0.16.0
+          for name in lore loreserver; do
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" "$base/$name-v0.16.0-x86_64-pc-windows-msvc.zip"
+            7z x -y -o"$RUNNER_TEMP/lore/$name" "$RUNNER_TEMP/$name.zip" >/dev/null
+          done
+          echo "LORE_EXE=$(cygpath -w "$(find "$RUNNER_TEMP/lore/lore" -name lore.exe | head -1)")" >>"$GITHUB_ENV"
+          echo "LORESERVER_EXE=$(cygpath -w "$(find "$RUNNER_TEMP/lore/loreserver" -name loreserver.exe | head -1)")" >>"$GITHUB_ENV"
+          echo "LORE_TEST_DIR=$(cygpath -w "$RUNNER_TEMP/lore-tests")" >>"$GITHUB_ENV"
+
+      - name: Our tests
+        run: |
+          set -euo pipefail
+          echo "STEP=Our tests" >>"$GITHUB_ENV"
+          node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/main/lore src/shared/lore \
+            --maxWorkers=2 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/ours.json"
+          # Skipped would mean the Lore server was not found and nothing was proven.
+          node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1]));if(r.numPendingTests||!r.numPassedTests)throw Error('skipped: '+r.numPendingTests)" "$(cygpath -w "$RUNNER_TEMP/ours.json")"
+
+      - name: Upstream tests near our changes
+        run: |
+          echo "STEP=Upstream tests near our changes" >>"$GITHUB_ENV"
+          node config/lore/run-upstream-tests.mjs "refs/upstream/$TAG" --maxWorkers=4
+
+      - name: The feature in the running app
+        run: |
+          set -euo pipefail
+          echo "STEP=The feature in the running app" >>"$GITHUB_ENV"
+          VITE_EXPOSE_STORE=true node node_modules/electron-vite/bin/electron-vite.js build --mode e2e
+          pnpm run build:cli
+          SKIP_BUILD=1 node_modules/.bin/playwright test lore/lore-workspaces \
+            --config tests/playwright.config.ts --project=electron-headless --workers=1 --retries=1
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          echo "STEP=Build" >>"$GITHUB_ENV"
+          git status --short --untracked-files=no
+          rm -rf out dist
+          pnpm run build:release
+          if grep -rlE 'stablyai/orca(-hourly|-adhoc)?/releases/(latest|download)' out/main; then
+            echo "::warning::upstream release addresses are still in the build (see the files above)"
+          fi
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          echo "STEP=Package" >>"$GITHUB_ENV"
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          ORCA_BUILD_COMMIT="$(git rev-parse HEAD)" ORCA_REUSE_PREPARED_NATIVE_RUNTIME=1 \
+            pnpm exec electron-builder --config config/lore/electron-builder.config.cjs --win --publish never
+          ls -la dist
+          grep -q "^version: $VERSION\$" dist/latest.yml
+          # Installed builds read stable.yml.
+          cp dist/latest.yml dist/stable.yml
+          cat dist/win-unpacked/resources/app-update.yml
+          if grep -q 'stablyai\|publisherName' dist/win-unpacked/resources/app-update.yml; then
+            echo "::error::the package would update from upstream or demand a signature"; exit 1
+          fi
+
+      - name: Install and start it once
+        run: |
+          set -euo pipefail
+          echo "STEP=Install and start it once" >>"$GITHUB_ENV"
+          target="$(cygpath -w "$RUNNER_TEMP/installed")"
+          powershell -NoProfile -Command "Start-Process -Wait -FilePath dist/orca-windows-setup.exe -ArgumentList '/S','/D=$target'"
+          pwsh -NoProfile -Command "Get-Process Orca -ErrorAction SilentlyContinue | Stop-Process -Force"
+          node ci/scripts/smoke-installed-app.mjs "$target\\Orca.exe" "$VERSION"
+
+      - name: Source snapshot
+        run: |
+          set -euo pipefail
+          echo "STEP=Source snapshot" >>"$GITHUB_ENV"
+          # GitHub lets no workflow token push upstream's workflow files, and none should run here.
+          git checkout -q -f build
+          git rm -rq --cached .github/workflows
+          commit="$(git commit-tree "$(git write-tree)" -m "Orca $TAG with Lore workspaces")"
+          git archive --format=tar.gz -o dist/source.tar.gz "$commit"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: |
+            dist/orca-windows-setup.exe
+            dist/orca-windows-setup.exe.blockmap
+            dist/latest.yml
+            dist/stable.yml
+            dist/source.tar.gz
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+      - name: Remember what failed
+        id: failed
+        if: failure()
+        run: echo "step=$STEP" >>"$GITHUB_OUTPUT"
+
+  publish:
+    needs: [find, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.find.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: dist
+
+      - name: Tag the source
+        run: |
+          set -euo pipefail
+          mkdir source && tar -xzf dist/source.tar.gz -C source && rm dist/source.tar.gz
+          cd source
+          git init -q
+          git config user.name 'lore-build'
+          git config user.email 'lore-build@users.noreply.github.com'
+          git config core.autocrlf false
+          git add -Af .
+          git commit -qm "Orca $TAG with Lore workspaces"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/tags/$TAG"
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          cd dist
+          repo=(--repo "$GITHUB_REPOSITORY")
+          gh release delete "$TAG" "${repo[@]}" --yes 2>/dev/null || true
+          notes="Unofficial build of Orca $TAG with Lore workspaces. Windows x64, unsigned.
+
+          What is new in Orca: https://github.com/$UPSTREAM/releases/tag/$TAG"
+          # A draft first: installed builds must never see a release with files missing.
+          gh release create "$TAG" "${repo[@]}" --draft --verify-tag --title "$TAG (Lore build)" --notes "$notes" \
+            orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml stable.yml
+          test "$(gh release view "$TAG" "${repo[@]}" --json assets --jq '.assets | length')" = 4
+          gh release edit "$TAG" "${repo[@]}" --draft=false --latest
+
+  report:
+    needs: [find, build, publish]
+    if: always() && (needs.find.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.find.outputs.tag }}
+      CONFLICTS: ${{ needs.build.outputs.conflicts }}
+      STEP: ${{ needs.build.outputs.step }}
+      PUBLISHED: ${{ needs.publish.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, refresh or close the issue
+        run: |
+          set -euo pipefail
+          open="$(gh issue list --state open --json number,title --jq '.[] | select(.title | startswith("Update failed")) | .number')"
+          if [[ "$PUBLISHED" == success ]]; then
+            for number in $open; do gh issue close "$number" --comment "Published $TAG: $RUN"; done
+            exit 0
+          fi
+          title="Update failed: ${TAG:-looking for a release}"
+          body="Nothing was published; installed builds stay on the last good version.
+
+          Failed at: ${STEP:-see the run}
+          Run: $RUN"
+          if [[ -n "$CONFLICTS" ]]; then
+            body+=$'\n\nFiles that conflict:\n```\n'"$CONFLICTS"$'\n```\nHow to fix: README of the branch `lore-build`.'
+          fi
+          number="$(head -1 <<<"$open")"
+          if [[ -n "$number" ]]; then
+            gh issue edit "$number" --title "$title" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
