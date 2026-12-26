@@ -162,4 +162,30 @@ describe.skipIf(!canRunLore)('copies of a Lore project', { timeout: 60_000 }, ()
     expect(existsSync(join(stand.copies, 'twice', 'a.txt'))).toBe(true)
     await expect(claimRecord((await readRecord(join(stand.copies, 'twice')))!)).rejects.toThrow()
   })
+
+  it('copies a project that just finished a merge, and still sees a merge that is not finished', async () => {
+    const commitAndPush = (path: string, file: string): void => {
+      writeFileSync(join(path, file), 'work\n')
+      stand.commitAll(path, file)
+      stand.lore(path, 'push')
+    }
+    const side = await create('side')
+    commitAndPush(side.path, 'side.txt')
+    const main = await create('merger', { branch: { existing: 'main' } })
+    commitAndPush(main.path, 'main.txt')
+    stand.lore(main.path, 'branch', 'merge', 'side', '--message', 'merge side')
+    stand.lore(main.path, 'push')
+
+    // The clone carries the source's note of its merge along.
+    const { path } = await create('after-merge', { source: main.path })
+    expect(existsSync(join(path, 'side.txt'))).toBe(true)
+    expect(existsSync(join(path, 'main.txt'))).toBe(true)
+
+    commitAndPush(side.path, 'more.txt')
+    stand.lore(path, 'branch', 'merge', 'start', 'side', '--no-commit')
+    await expect(remove(path, true)).rejects.toThrow(/A merge is not finished/)
+    stand.lore(path, 'branch', 'merge', 'abort')
+    await remove(path)
+    expect(existsSync(path)).toBe(false)
+  })
 })

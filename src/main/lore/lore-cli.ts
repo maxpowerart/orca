@@ -209,7 +209,7 @@ export async function loreStatus(
     remoteBranchExists: revision.remoteBranchExist === 1,
     // Not revisionStaged: a scan sets it too, and it stays set after the change is gone.
     staged: files.some((file) => file.flagStaged),
-    merging: !ZERO.test(revision.revisionMerged ?? 'x'),
+    merging: await mergePending(lore, path, revision, options),
     // Folders are listed besides their files; count each change once.
     changed: scan ? files.filter((file) => file.type !== 'directory').length || files.length : null,
     files: files.map((file) => file.path),
@@ -218,6 +218,24 @@ export async function loreStatus(
       .filter((event) => event.tagName === 'filterExclude')
       .map((event) => event.data.path)
   }
+}
+
+/**
+ * Lore keeps naming the merged revision after the merge is committed, and a clone inherits that.
+ * The merge is over once the current revision has it as a parent.
+ */
+async function mergePending(
+  lore: string,
+  path: string,
+  { revision, revisionMerged }: { revision: string; revisionMerged?: string },
+  options: Pick<RunOptions, 'signal' | 'noBlock'>
+): Promise<boolean> {
+  if (ZERO.test(revisionMerged ?? 'x')) {
+    return false
+  }
+  const events = await runLore(lore, path, ['revision', 'info', revision], options)
+  const parents = events.find((event) => event.tagName === 'revisionInfo')?.data.parent
+  return !(Array.isArray(parents) && parents.includes(revisionMerged))
 }
 
 export type LoreBranch = {
